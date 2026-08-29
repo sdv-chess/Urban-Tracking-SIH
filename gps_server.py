@@ -127,7 +127,7 @@ if __name__ == "__main__":
 
     print()
     print("Latest GPS:")
-    print("http://10.200.127.26:5000/gps")
+    print("http://10.200.134.53:5000/gps")
 
     print()
     print("All GPS history:")

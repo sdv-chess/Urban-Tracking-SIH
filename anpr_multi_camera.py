@@ -68,34 +68,6 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 CROPS_DIR.mkdir(exist_ok=True)
 FRAMES_DIR.mkdir(exist_ok=True)
 
-# Incremental, atomic events.json writer so the website can show a live feed
-# while the cameras are still running (previously this only got written once,
-# after the script exited).
-json_write_lock = threading.Lock()
-_last_json_write_ts = 0.0
-JSON_WRITE_MIN_INTERVAL = 0.5  # seconds, avoid hammering disk on bursts of plates
-
-
-def save_events_json(events_list, camera_count, force=False):
-    global _last_json_write_ts
-    now = time.time()
-    with json_write_lock:
-        if not force and (now - _last_json_write_ts) < JSON_WRITE_MIN_INTERVAL:
-            return
-        _last_json_write_ts = now
-        output = {
-            "system": "Multi-Camera ANPR",
-            "created_at": datetime.now().isoformat(timespec="milliseconds"),
-            "camera_count": camera_count,
-            "total_events": len(events_list),
-            "events": events_list,
-        }
-        tmp_path = JSON_PATH.with_suffix(".json.tmp")
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(output, f, indent=4)
-        os.replace(tmp_path, JSON_PATH)  # atomic on POSIX and Windows
-
-
 print("Loading YOLO......")
 detector = YOLO(YOLO_MODEL)
 print("YOLO Loaded")
@@ -565,10 +537,9 @@ try:
                             "detection_confidence": float(det["det_conf"]),
                             "ocr_confidence": float(det["ocr_conf"]),
                             "bounding_box": {"x1": int(det["bbox"][0]), "y1": int(det["bbox"][1]), "x2": int(det["bbox"][2]), "y2": int(det["bbox"][3])},
-                            "crop": crop_path.as_posix(),
+                            "crop": str(crop_path),
                         }
                         events.append(event)
-                        save_events_json(events, len(captures))
                         if per_camera_cycle[camera_id] % LOG_EVERY_N_CYCLES == 0:
                             print(f"[{det['ts']}] [{camera_id}] {det['text']} | DET {det['det_conf']:.3f} | OCR {det['ocr_conf']:.3f}")
 
@@ -617,7 +588,16 @@ finally:
         print(f"[{camera_id}] Released")
     cv2.destroyAllWindows()
 
-save_events_json(events, len(captures), force=True)
+output = {
+    "system": "Multi-Camera ANPR",
+    "created_at": datetime.now().isoformat(timespec="milliseconds"),
+    "camera_count": len(captures),
+    "total_events": len(events),
+    "events": events
+}
+
+with open(JSON_PATH, "w", encoding="utf-8") as f:
+    json.dump(output, f, indent=4)
 
 print()
 print("==============================")
